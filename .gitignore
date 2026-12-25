@@ -1,0 +1,12 @@
+node_modules/
+.env
+candidate-key.hex
+*.key.json
+candidate-dossier.zip
+candidate-dossier.enc
+candidate-dossier-decrypted.zip
+cache/
+cache-zk/
+artifacts/
+artifacts-zk/
+.DS_Store

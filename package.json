@@ -1,0 +1,24 @@
+{
+  "name": "secure-portfolio",
+  "version": "1.0.0",
+  "description": "SecurePortfolio - decentralized, encrypted candidate portfolios (zkSync Era Sepolia, IPFS/Pinata)",
+  "scripts": {
+    "compile": "hardhat compile",
+    "deploy": "hardhat deploy-zksync --script deploy.js",
+    "zip": "node scripts/zip-dossier.js",
+    "encrypt": "node scripts/encrypt.js",
+    "hash": "node scripts/hash-file.js",
+    "upload": "node scripts/upload-pinata.js",
+    "decrypt": "node scripts/decrypt.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "dotenv": "^16.4.5",
+    "ethers": "^6.13.4"
+  },
+  "devDependencies": {
+    "@matterlabs/hardhat-zksync": "^1.2.0",
+    "hardhat": "^2.22.0",
+    "zksync-ethers": "^6.0.0"
+  }
+}
