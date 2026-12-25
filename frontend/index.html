@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecurePortfolio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{--bg:#eef1f4;--panel:#fff;--ink:#1b2433;--muted:#5b6678;--line:#cdd5df;--seal:#0f766e;--seal-d:#0b5a54;--bad:#b42318;--ok-bg:#e3f4f1;--bad-bg:#fdeceb}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  header{background:var(--ink);color:#fff;padding:20px 24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  header h1{margin:0;font:700 1.5rem Georgia,"Times New Roman",serif;letter-spacing:.01em}
+  header p{margin:0;color:#b8c2d1;font-size:.9rem}
+  #wallet{display:flex;gap:10px;align-items:center;font-size:.85rem}
+  main{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+  nav{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  nav button{background:transparent;border:1px solid var(--line);color:var(--ink);padding:10px 16px;border-radius:6px;cursor:pointer;font:inherit}
+  nav button[aria-selected=true]{background:var(--seal);border-color:var(--seal);color:#fff}
+  section{display:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:22px}
+  section.active{display:block}
+  h2{margin:0 0 4px;font:700 1.25rem Georgia,serif}
+  h3{margin:22px 0 8px;font-size:1rem}
+  .hint{color:var(--muted);font-size:.9rem;margin:0 0 14px}
+  label{display:block;font-size:.85rem;font-weight:600;margin:12px 0 4px}
+  input,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--ink)}
+  textarea{min-height:70px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:640px){.row{grid-template-columns:1fr}}
+  button.act{background:var(--seal);color:#fff;border:0;padding:10px 16px;border-radius:6px;cursor:pointer;font:600 .95rem inherit;margin:14px 8px 0 0}
+  button.act:hover{background:var(--seal-d)}
+  button.alt{background:#fff;color:var(--seal);border:1px solid var(--seal)}
+  button:disabled{opacity:.5;cursor:wait}
+  :focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+  .out{margin-top:14px;padding:12px;border-radius:6px;background:#f6f8fa;border:1px solid var(--line);font:.85rem/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;min-height:20px}
+  .out.ok{background:var(--ok-bg);border-color:var(--seal)}
+  .out.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+  code{font:.85em ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>SecurePortfolio</h1><p>Dossiers de candidature chiffrés, vérifiables sur zkSync Era Sepolia</p></div>
+  <div id="wallet"><span id="acct">Non connecté</span><button class="act alt" style="margin:0" id="connectBtn">Connecter MetaMask</button></div>
+</header>
+<main>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="cand">Espace candidat</button>
+    <button role="tab" aria-selected="false" data-tab="rec">Espace recruteur</button>
+    <button role="tab" aria-selected="false" data-tab="ver">Vérification</button>
+  </nav>
+
+  <!-- ===== CANDIDATE ===== -->
+  <section id="cand" class="active">
+    <h2>Espace candidat</h2>
+    <p class="hint">Remplissez le dossier, ajoutez vos PDF : l'application crée le ZIP, le chiffre (AES-256-GCM) dans votre navigateur, l'envoie sur IPFS puis enregistre CID et hash on-chain.</p>
+    <div class="row">
+      <div><label for="fullName">Nom complet</label><input id="fullName"></div>
+      <div><label for="email">Email</label><input id="email" type="email"></div>
+      <div><label for="phone">Téléphone</label><input id="phone"></div>
+      <div><label for="school">École / diplôme</label><input id="school" value="ENIAD - Ingénierie réseaux et sécurité informatique"></div>
+    </div>
+    <label for="skills">Compétences (séparées par des virgules)</label><input id="skills" placeholder="Solidity, IoT, Cloud">
+    <label for="exp">Expérience professionnelle / stages</label><textarea id="exp"></textarea>
+    <label for="pdfs">Documents PDF (CV, diplômes, attestations…)</label><input id="pdfs" type="file" accept="application/pdf" multiple>
+    <label for="jwt">Pinata JWT (gardé en mémoire uniquement, jamais enregistré)</label><input id="jwt" type="password" autocomplete="off">
+    <button class="act" id="publishBtn">Chiffrer, envoyer sur IPFS et enregistrer</button>
+    <div class="out" id="candOut"></div>
+
+    <h3>Gérer les accès</h3>
+    <label for="recAddr">Adresse du recruteur</label><input id="recAddr" placeholder="0x…">
+    <button class="act" id="authBtn">Autoriser</button>
+    <button class="act alt" id="revokeBtn">Révoquer</button>
+    <button class="act alt" id="checkBtn">Vérifier le statut</button>
+    <div class="out" id="accessOut"></div>
+  </section>
+
+  <!-- ===== RECRUITER ===== -->
+  <section id="rec">
+    <h2>Espace recruteur</h2>
+    <p class="hint">Consultez un dossier autorisé, vérifiez son intégrité, puis déchiffrez-le avec la clé reçue du candidat.</p>
+    <label for="candAddr">Adresse du candidat</label><input id="candAddr" placeholder="0x…">
+    <button class="act" id="reqBtn">Demander l'accès</button>
+    <button class="act" id="loadBtn">Consulter le dossier</button>
+    <div class="out" id="recOut"></div>
+    <label for="gateway">Passerelle IPFS</label><input id="gateway" value="https://ipfs.io/ipfs">
+    <label for="keyHex">Clé AES (hex, reçue du candidat)</label><input id="keyHex" type="password" autocomplete="off">
+    <button class="act" id="dlBtn">Télécharger, vérifier le hash et déchiffrer</button>
+    <div class="out" id="dlOut"></div>
+  </section>
+
+  <!-- ===== VERIFICATION ===== -->
+  <section id="ver">
+    <h2>Vérification</h2>
+    <p class="hint">Comparez un fichier chiffré (.enc) avec le hash enregistré sur la blockchain. Aucune transaction, aucun frais.</p>
+    <label for="vAddr">Adresse du candidat</label><input id="vAddr" placeholder="0x…">
+    <label for="vFile">Fichier chiffré (.enc)</label><input id="vFile" type="file">
+    <label for="vHash">… ou hash Keccak-256 à comparer</label><input id="vHash" placeholder="0x…">
+    <button class="act" id="vBtn">Vérifier l'intégrité</button>
+    <div class="out" id="verOut"></div>
+  </section>
+</main>
+
+<script>
+// ====== CONFIG: replace after deployment ======
+const CONTRACT_ADDRESS = "0xYOUR_DEPLOYED_CONTRACT_ADDRESS";
+const CHAIN_ID = 300;
+const ABI = [
+  "function createPortfolio(string _ipfsCID, bytes32 _portfolioHash)",
+  "function updatePortfolio(string _ipfsCID, bytes32 _portfolioHash)",
+  "function authorizeRecruiter(address _recruiter)",
+  "function revokeRecruiter(address _recruiter)",
+  "function requestAccess(address _candidate)",
+  "function isRecruiterAuthorized(address _candidate, address _recruiter) view returns (bool)",
+  "function getPortfolio(address _candidate) view returns (string ipfsCID, bytes32 portfolioHash, uint256 createdAt, uint256 updatedAt, uint256 version)",
+  "function getPortfolioHistory(address _candidate) view returns (tuple(string ipfsCID, bytes32 portfolioHash, uint256 timestamp, uint256 version)[])",
+  "function isPortfolioHashValid(address _candidate, bytes32 _hash) view returns (bool)",
+  "function verifyPortfolio(address _candidate, bytes32 _hash) returns (bool)"
+];
+
+// ====== helpers ======
+const $ = (id) => document.getElementById(id);
+let provider, signer, me, contract, readContract;
+
+function show(id, msg, cls = "") { const el = $(id); el.textContent = msg; el.className = "out " + cls; }
+const toHex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (h) => Uint8Array.from(h.trim().replace(/^0x/, "").match(/.{2}/g).map((x) => parseInt(x, 16)));
+const fmtDate = (s) => new Date(Number(s) * 1000).toLocaleString();
+const reason = (e) => e.reason || e.shortMessage || e.message || String(e);
+
+function download(name, bytesOrText) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytesOrText]));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ====== AES-256-GCM (compatible with scripts/encrypt.js: IV(12) | tag(16) | ciphertext) ======
+async function aesEncrypt(plain) {
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const ctAndTag = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
+  const ct = ctAndTag.slice(0, ctAndTag.length - 16), tag = ctAndTag.slice(ctAndTag.length - 16);
+  const file = new Uint8Array(12 + 16 + ct.length);
+  file.set(iv, 0); file.set(tag, 12); file.set(ct, 28);
+  return { file, keyHex: toHex(raw) };
+}
+async function aesDecrypt(file, keyHex) {
+  const iv = file.slice(0, 12), tag = file.slice(12, 28), ct = file.slice(28);
+  const joined = new Uint8Array(ct.length + 16); joined.set(ct, 0); joined.set(tag, ct.length);
+  const key = await crypto.subtle.importKey("raw", fromHex(keyHex), "AES-GCM", false, ["decrypt"]);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, joined));
+}
+
+// ====== wallet ======
+async function connect() {
+  if (!window.ethereum) { alert("Installez MetaMask."); return false; }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  await provider.send("eth_requestAccounts", []);
+  const hexId = "0x" + CHAIN_ID.toString(16);
+  try {
+    await provider.send("wallet_switchEthereumChain", [{ chainId: hexId }]);
+  } catch (e) {
+    if (e.code === 4902 || (e.error && e.error.code === 4902)) {
+      await provider.send("wallet_addEthereumChain", [{
+        chainId: hexId, chainName: "zkSync Era Sepolia Testnet",
+        nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
+        rpcUrls: ["https://sepolia.era.zksync.dev"], blockExplorerUrls: ["https://sepolia.explorer.zksync.io"]
+      }]);
+    } else throw e;
+  }
+  provider = new ethers.BrowserProvider(window.ethereum); // refresh after network switch
+  signer = await provider.getSigner();
+  me = await signer.getAddress();
+  contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+  $("acct").textContent = me.slice(0, 6) + "…" + me.slice(-4);
+  return true;
+}
+async function ready() { return contract || (await connect()); }
+
+// ====== candidate ======
+async function publish() {
+  const btn = $("publishBtn"); btn.disabled = true;
+  try {
+    if (!(await ready())) return;
+    const files = [...$("pdfs").files];
+    if (!files.length) return show("candOut", "Ajoutez au moins un PDF.", "bad");
+    if (!$("jwt").value) return show("candOut", "Saisissez votre JWT Pinata.", "bad");
+
+    show("candOut", "1/5 Création du portfolio JSON et du ZIP…");
+    const portfolio = {
+      personalInfo: { fullName: $("fullName").value, email: $("email").value, phone: $("phone").value },
+      academic: [{ school: $("school").value }],
+      professional: $("exp").value,
+      skills: $("skills").value.split(",").map((s) => s.trim()).filter(Boolean),
+      documents: files.map((f) => f.name),
+      createdWith: "SecurePortfolio", date: new Date().toISOString()
+    };
+    const zip = new JSZip();
+    zip.file("candidate-portfolio.json", JSON.stringify(portfolio, null, 2));
+    for (const f of files) zip.folder("documents").file(f.name, await f.arrayBuffer());
+    const zipBytes = await zip.generateAsync({ type: "uint8array" });
+
+    show("candOut", "2/5 Chiffrement AES-256-GCM…");
+    const { file, keyHex } = await aesEncrypt(zipBytes);
+
+    show("candOut", "3/5 Calcul Keccak-256…");
+    const hash = ethers.keccak256(file);
+
+    show("candOut", "4/5 Envoi sur IPFS (Pinata)…");
+    const form = new FormData();
+    form.append("file", new Blob([file]), "candidate-dossier.enc");
+    form.append("network", "public");
+    const res = await fetch("https://uploads.pinata.cloud/v3/files", {
+      method: "POST", headers: { Authorization: "Bearer " + $("jwt").value }, body: form
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error("Pinata : " + JSON.stringify(json));
+    const cid = json.data.cid;
+
+    show("candOut", "5/5 Enregistrement sur la blockchain… confirmez dans MetaMask.");
+    let exists = true;
+    try { await contract.getPortfolio.staticCall(me); } catch { exists = false; }
+    const tx = exists ? await contract.updatePortfolio(cid, hash) : await contract.createPortfolio(cid, hash);
+    await tx.wait();
+
+    download("candidate-key.hex", keyHex);
+    show("candOut",
+      `Dossier ${exists ? "mis à jour" : "créé"}.\nCID : ${cid}\nHash : ${hash}\nTransaction : ${tx.hash}\n\n` +
+      `La clé AES a été téléchargée (candidate-key.hex). Conservez-la hors ligne et transmettez-la au recruteur par un canal sécurisé.`, "ok");
+  } catch (e) { show("candOut", "Erreur : " + reason(e), "bad"); }
+  finally { btn.disabled = false; }
+}
+
+async function access(kind) {
+  try {
+    if (!(await ready())) return;
+    const addr = ethers.getAddress($("recAddr").value.trim());
+    if (kind === "check") {
+      const ok = await contract.isRecruiterAuthorized(me, addr);
+      return show("accessOut", ok ? "Recruteur autorisé (true)." : "Recruteur non autorisé (false).", ok ? "ok" : "");
+    }
+    show("accessOut", "Confirmez dans MetaMask…");
+    const tx = kind === "auth" ? await contract.authorizeRecruiter(addr) : await contract.revokeRecruiter(addr);
+    await tx.wait();
+    show("accessOut", (kind === "auth" ? "Accès accordé" : "Accès révoqué") + ".\nTransaction : " + tx.hash, "ok");
+  } catch (e) { show("accessOut", "Erreur : " + reason(e), "bad"); }
+}
+
+// ====== recruiter ======
+async function requestAccess() {
+  try {
+    if (!(await ready())) return;
+    const tx = await contract.requestAccess(ethers.getAddress($("candAddr").value.trim()));
+    await tx.wait();
+    show("recOut", "Demande envoyée au candidat (événement AccessRequested).\nTransaction : " + tx.hash, "ok");
+  } catch (e) { show("recOut", "Erreur : " + reason(e), "bad"); }
+}
+
+let lastPortfolio = null;
+async function loadPortfolio() {
+  try {
+    if (!(await ready())) return;
+    const cand = ethers.getAddress($("candAddr").value.trim());
+    const p = await contract.getPortfolio(cand); // msg.sender = connected wallet
+    const hist = await contract.getPortfolioHistory(cand);
+    lastPortfolio = { cand, cid: p.ipfsCID, hash: p.portfolioHash };
+    show("recOut",
+      `Accès autorisé.\nCID : ${p.ipfsCID}\nHash : ${p.portfolioHash}\nVersion : ${p.version}\n` +
+      `Créé : ${fmtDate(p.createdAt)}\nMis à jour : ${fmtDate(p.updatedAt)}\nVersions enregistrées : ${hist.length}`, "ok");
+  } catch (e) {
+    lastPortfolio = null;
+    const r = reason(e);
+    show("recOut", r.includes("not authorized") ? "Accès refusé : Recruiter not authorized" : "Erreur : " + r, "bad");
+  }
+}
+
+async function downloadAndVerify() {
+  try {
+    if (!lastPortfolio) return show("dlOut", "Consultez d'abord le dossier.", "bad");
+    show("dlOut", "Téléchargement depuis IPFS…");
+    const url = $("gateway").value.replace(/\/$/, "") + "/" + lastPortfolio.cid;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("Téléchargement impossible (" + r.status + ")");
+    const enc = new Uint8Array(await r.arrayBuffer());
+
+    const local = ethers.keccak256(enc);
+    const valid = await contract.isPortfolioHashValid(lastPortfolio.cand, local);
+    if (!valid) return show("dlOut", `Intégrité NON confirmée.\nHash calculé : ${local}\nHash on-chain : ${lastPortfolio.hash}`, "bad");
+
+    let msg = `Intégrité confirmée (hash identique).\nHash : ${local}`;
+    if ($("keyHex").value) {
+      try {
+        const zip = await aesDecrypt(enc, $("keyHex").value);
+        download("candidate-dossier-decrypted.zip", zip);
+        msg += "\nDéchiffrement réussi : candidate-dossier-decrypted.zip téléchargé.";
+      } catch { return show("dlOut", msg + "\nDéchiffrement impossible : clé incorrecte.", "bad"); }
+    } else msg += "\nSaisissez la clé AES pour déchiffrer.";
+    show("dlOut", msg, "ok");
+  } catch (e) { show("dlOut", "Erreur : " + reason(e), "bad"); }
+}
+
+// ====== verification (no transaction) ======
+async function verify() {
+  try {
+    if (!(await ready())) return;
+    const cand = ethers.getAddress($("vAddr").value.trim());
+    let hash = $("vHash").value.trim();
+    const f = $("vFile").files[0];
+    if (f) hash = ethers.keccak256(new Uint8Array(await f.arrayBuffer()));
+    if (!hash) return show("verOut", "Choisissez un fichier .enc ou saisissez un hash.", "bad");
+    const ok = await contract.isPortfolioHashValid(cand, hash);
+    let extra = "";
+    try { const p = await contract.getPortfolio(cand); extra = `\nCID : ${p.ipfsCID}\nVersion : ${p.version}`; }
+    catch { extra = "\n(CID et version visibles seulement pour le candidat et les recruteurs autorisés.)"; }
+    show("verOut", (ok ? "Fichier conforme : le hash correspond à la blockchain." : "Fichier modifié : le hash ne correspond pas.") + `\nHash testé : ${hash}` + extra, ok ? "ok" : "bad");
+  } catch (e) { show("verOut", "Erreur : " + reason(e), "bad"); }
+}
+
+// ====== wiring ======
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === b.dataset.tab));
+}));
+$("connectBtn").onclick = () => connect().catch((e) => alert(reason(e)));
+$("publishBtn").onclick = publish;
+$("authBtn").onclick = () => access("auth");
+$("revokeBtn").onclick = () => access("revoke");
+$("checkBtn").onclick = () => access("check");
+$("reqBtn").onclick = requestAccess;
+$("loadBtn").onclick = loadPortfolio;
+$("dlBtn").onclick = downloadAndVerify;
+$("vBtn").onclick = verify;
+if (window.ethereum) window.ethereum.on("accountsChanged", () => { contract = null; $("acct").textContent = "Compte changé : reconnectez"; });
+</script>
+</body>
+</html>
