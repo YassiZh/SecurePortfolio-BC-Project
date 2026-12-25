@@ -399,4 +399,4 @@ Engineering Student — Networks and Cybersecurity, ENIAD Berkane
 
 ---
 
-\<p align="center">   Developed collaboratively as part of an academic Blockchain project at ENIAD Berkane. \</p>
+<p align="center">   Developed collaboratively as part of an academic Blockchain project at ENIAD Berkane. </p>
