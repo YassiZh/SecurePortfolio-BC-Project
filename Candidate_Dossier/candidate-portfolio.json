@@ -1,0 +1,12 @@
+{
+  "personalInfo": { "fullName": "Prenom Nom", "email": "student@eniad.ma", "phone": "+212600000000", "city": "Berkane" },
+  "academic": [
+    { "degree": "Ingenierie reseaux et securite informatique", "school": "ENIAD", "years": "2024-2027" }
+  ],
+  "professional": [
+    { "type": "Internship", "company": "Entreprise X", "duration": "2 mois", "description": "Projet IoT / Cloud" }
+  ],
+  "skills": ["Solidity", "Ethers.js", "IPFS", "IoT", "Cloud", "Cybersecurity"],
+  "projects": ["IoT_Project", "Cloud_Project", "Blockchain_Project"],
+  "documents": ["CV.pdf", "Identity_Document.pdf", "Baccalaureate.pdf", "Transcript_S5.pdf"]
+}
